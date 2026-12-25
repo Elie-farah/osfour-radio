@@ -988,6 +988,76 @@ function evening(t){
     cx.fillStyle=gl; cx.fillRect(x-R,y-R,2*R,2*R); });
   cx.restore();
 }
+/* ---------- a little ginger cat: sits on the chair, then jumps down and wanders off, and comes back later ---------- */
+const CAT={seat:[617,379], floor:425, cycle:(/[?&]catfast/.test(location.search)?40:150), t0:(/[?&]catfast/.test(location.search)?0:12)};
+const CC={fur:"#d98a3d", dark:"#a95b23", light:"#f6dcb2", eye:"#7fae4a", nose:"#e89a96"};
+const SIGN=[[647,311],[763,315],[753,447],[644,441]];
+function catPhase(t){ const c=CAT.cycle, k=(t+CAT.t0)%c, F=CAT.cycle===40;
+  const P=F?{inA:0,inB:3,up:3.6,sitEnd:14,down:14.6,outEnd:19}:{inA:0,inB:6,up:7,sitEnd:55,down:55.7,outEnd:63};
+  const lerp=(a,b,u)=>a+(b-a)*u, ease=u=>u*u*(3-2*u);
+  if(k<P.inB){ const u=k/P.inB; return {mode:"walk",x:lerp(1000,640,u),y:CAT.floor,dir:-1,step:k*7}; }
+  if(k<P.up){ const u=ease((k-P.inB)/(P.up-P.inB)); return {mode:"jump",x:lerp(640,CAT.seat[0],u),y:lerp(CAT.floor,CAT.seat[1],u)-Math.sin(Math.PI*u)*26,dir:-1,u}; }
+  if(k<P.sitEnd) return {mode:"sit",x:CAT.seat[0],y:CAT.seat[1],k:k-P.up,left:P.sitEnd-k};
+  if(k<P.down){ const u=ease((k-P.sitEnd)/(P.down-P.sitEnd)); return {mode:"jump",x:lerp(CAT.seat[0],640,u),y:lerp(CAT.seat[1],CAT.floor,u)-Math.sin(Math.PI*u)*22,dir:1,u}; }
+  if(k<P.outEnd){ const u=(k-P.down)/(P.outEnd-P.down); return {mode:"walk",x:lerp(640,1000,u),y:CAT.floor,dir:1,step:k*7}; }
+  return null; }
+function ell(x,y,rx,ry,c,rot){ cx.fillStyle=c; cx.beginPath(); cx.ellipse(x,y,rx,ry,rot||0,0,7); cx.fill(); }
+function catHead(hx,hy,r,tilt,blink,look){
+  cx.save(); cx.translate(hx,hy); cx.rotate(tilt);
+  // ears
+  cx.fillStyle=CC.fur; [-1,1].forEach(s=>{ cx.beginPath(); cx.moveTo(s*r*0.95,-r*0.35); cx.lineTo(s*r*0.85,-r*1.45); cx.lineTo(s*r*0.15,-r*0.85); cx.fill();
+    cx.fillStyle=CC.nose; cx.beginPath(); cx.moveTo(s*r*0.78,-r*0.5); cx.lineTo(s*r*0.76,-r*1.15); cx.lineTo(s*r*0.35,-r*0.8); cx.fill(); cx.fillStyle=CC.fur; });
+  const g=cx.createRadialGradient(-r*0.3,-r*0.4,1,0,0,r*1.25); g.addColorStop(0,"#eaa257"); g.addColorStop(1,CC.dark);
+  cx.fillStyle=g; cx.beginPath(); cx.ellipse(0,0,r*1.12,r*0.95,0,0,7); cx.fill();
+  // stripes on the forehead
+  cx.strokeStyle=CC.dark; cx.lineWidth=r*0.14; cx.lineCap="round";
+  [-0.3,0,0.3].forEach(o=>{ cx.beginPath(); cx.moveTo(o*r,-r*0.9); cx.lineTo(o*r*0.8,-r*0.5); cx.stroke(); });
+  ell(0,r*0.38,r*0.55,r*0.4,CC.light);              // muzzle
+  const ex=look*r*0.12;
+  [-1,1].forEach(s=>{ if(blink>0.5){ cx.strokeStyle="#3a2210"; cx.lineWidth=r*0.1; cx.beginPath(); cx.arc(s*r*0.42+ex,-r*0.02,r*0.2,0.2,Math.PI-0.2); cx.stroke(); }
+    else { ell(s*r*0.42+ex,-r*0.05,r*0.22,r*0.26,CC.eye); ell(s*r*0.42+ex*1.4,-r*0.05,r*0.08,r*0.22,"#1b1208"); ell(s*r*0.36+ex,-r*0.14,r*0.06,r*0.06,"rgba(255,255,255,.9)"); } });
+  ell(0,r*0.25,r*0.12,r*0.08,CC.nose);
+  cx.strokeStyle="rgba(255,245,230,.7)"; cx.lineWidth=0.35;
+  [-1,1].forEach(s=>[0,1].forEach(j=>{ cx.beginPath(); cx.moveTo(s*r*0.35,r*0.4+j*r*0.12); cx.lineTo(s*r*1.35,r*0.28+j*r*0.3); cx.stroke(); }));
+  cx.restore(); }
+function catSit(p,t){
+  const s=1.3; cx.save(); cx.translate(p.x,p.y); cx.scale(s,s);
+  ell(0,0,15,3,"rgba(0,0,0,.28)");                   // shadow on the seat
+  // tail curling round the side, the tip swishing
+  const sw=Math.sin(t*1.7)*0.5+Math.sin(t*4.3)*0.15;
+  cx.strokeStyle=CC.fur; cx.lineWidth=4.2; cx.lineCap="round"; cx.beginPath(); cx.moveTo(6,-3); cx.quadraticCurveTo(17,-1,15+sw*2,-9); cx.quadraticCurveTo(13+sw*5,-16,9+sw*7,-19); cx.stroke();
+  cx.strokeStyle=CC.dark; cx.lineWidth=4.2; cx.beginPath(); cx.moveTo(12+sw*6,-17.5); cx.lineTo(9+sw*7,-19); cx.stroke();
+  // body
+  const g=cx.createRadialGradient(-3,-16,2,0,-11,16); g.addColorStop(0,"#eea65c"); g.addColorStop(1,CC.dark);
+  cx.fillStyle=g; cx.beginPath(); cx.moveTo(-6,-24); cx.bezierCurveTo(-13,-18,-13,-3,-10,0); cx.lineTo(10,0); cx.bezierCurveTo(13,-3,13,-18,6,-24); cx.closePath(); cx.fill();
+  cx.strokeStyle="rgba(150,75,25,.7)"; cx.lineWidth=1.3; [-14,-9,-4].forEach(y=>{ cx.beginPath(); cx.moveTo(-11.5,y); cx.quadraticCurveTo(-8,y-1.5,-6,y+1); cx.stroke(); cx.beginPath(); cx.moveTo(11.5,y); cx.quadraticCurveTo(8,y-1.5,6,y+1); cx.stroke(); });
+  ell(0,-11,4.8,9,CC.light);                         // chest
+  ell(-3.6,-1.2,3,2,CC.light); ell(3.6,-1.2,3,2,CC.light); // paws
+  const blink=((t%4.3)<0.14)?1:0, look=Math.sin(t*0.37)>0.6?1:(Math.sin(t*0.37)<-0.6?-1:0);
+  const tilt=Math.sin(t*0.5)*0.07+(Math.sin(t*0.23)>0.85?0.18:0);
+  catHead(0,-28,8,tilt,blink,look);
+  cx.restore(); }
+function catWalk(p,t){
+  const s=1.2, jump=p.mode==="jump"; cx.save(); cx.translate(p.x,p.y); cx.scale(s*p.dir,s);
+  if(!jump) ell(0,0,16,2.5,"rgba(0,0,0,.25)");
+  const st=jump?0:p.step, lift=jump?Math.sin(Math.PI*p.u):0;
+  // tail up with a little curl
+  cx.strokeStyle=CC.fur; cx.lineWidth=3.6; cx.lineCap="round"; cx.beginPath(); cx.moveTo(-12,-15); cx.quadraticCurveTo(-20,-22-lift*2,-18+Math.sin(t*3)*1.5,-31+lift*8); cx.stroke();
+  // legs: far pair darker, swinging opposite
+  const leg=(x,ph,c)=>{ const a=jump?(x>0?-0.7:0.8)*lift:Math.sin(st+ph)*0.45; cx.strokeStyle=c; cx.lineWidth=3.1; cx.beginPath(); cx.moveTo(x,-12); cx.lineTo(x+Math.sin(a)*11,-12+Math.cos(a)*11.5); cx.stroke(); };
+  leg(8,Math.PI,"#9c5420"); leg(-9,0,"#9c5420");
+  const g=cx.createLinearGradient(0,-20,0,-7); g.addColorStop(0,"#eaa257"); g.addColorStop(1,CC.dark);
+  ell(0,-14,14,6.2,g, jump?(p.dir>0?(p.u-0.5)*0.6:-(p.u-0.5)*0.6)*-1:0);
+  cx.strokeStyle="rgba(150,75,25,.75)"; cx.lineWidth=1.4; [-6,-1,4].forEach(x=>{ cx.beginPath(); cx.moveTo(x,-19.5); cx.lineTo(x+1.5,-13); cx.stroke(); });
+  ell(1,-9.5,8,2.4,CC.light);
+  leg(10,0,CC.fur); leg(-7,Math.PI,CC.fur);
+  cx.scale(p.dir,1); catHead(p.dir*14,-21,6.4,0,0,p.dir); cx.restore(); }
+function drawCat(t){
+  const p=catPhase(t); if(!p) return;
+  if(p.mode==="sit") catSit(p,t); else catWalk(p,t);
+  // put back the things in front of the cat: the chair post and the chalkboard sign
+  cx.save(); cx.beginPath(); cx.rect(573,296,19,132); cx.moveTo(645,312); cx.ellipse(435,300,210,46,0,0,Math.PI,false); cx.closePath(); cx.moveTo(SIGN[0][0],SIGN[0][1]); SIGN.slice(1).forEach(q=>cx.lineTo(q[0],q[1])); cx.closePath(); cx.clip();
+  cx.drawImage(photo,0,0,PW,PH); cx.restore(); }
 let last=performance.now(), T=0;
 function frame(now){
   const dt=Math.min(0.05,(now-last)/1000); last=now; T+=reduce?dt*0.3:dt;
@@ -1003,6 +1073,7 @@ function frame(now){
   flag(T,w);
   lamps(T);
   coffeeSteam(T,dt);
+  drawCat(T);
   evening(T);
   drawBoard(T);
   if(!reduce) wind(T,dt,w);
