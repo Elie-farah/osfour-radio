@@ -193,6 +193,7 @@ textarea{min-height:70px;resize:vertical}
 footer{border-top:1px solid var(--line);background:var(--ink);color:var(--muted);font-size:.88rem}
 footer .wrap{padding-block:18px;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
 footer .ar{font-family:var(--arabic)}
+footer .credit{flex-basis:100%;order:3;font-size:.72rem;opacity:.65}footer .credit a{color:inherit}
 
 /* visitors' notebook */
 
@@ -433,6 +434,7 @@ footer .ar{font-family:var(--arabic)}
 <footer>
   <div class="wrap">
     <span>Music chosen by Osfour. On air 24 hours a day.</span>
+    <small class="credit">Cat photos: Matt Buck and Heikki Siltala, <a href="https://creativecommons.org/licenses/by-sa/4.0/" rel="noopener">CC BY-SA 4.0</a>, via Wikimedia Commons</small>
     <span class="ar" lang="ar">أهلا وسهلا</span>
   </div>
 </footer>
@@ -988,6 +990,29 @@ function evening(t){
     cx.fillStyle=gl; cx.fillRect(x-R,y-R,2*R,2*R); });
   cx.restore();
 }
+/* ---------- a real cat: sits on the wicker chair by the table, then jumps down and goes away, and comes back later ---------- */
+const CATFAST=/[?&]catfast/.test(location.search);
+const CAT={seat:[306,421], cycle:CATFAST?30:150, t0:CATFAST?0:2};
+function catPhase(t){ const k=(t+CAT.t0)%CAT.cycle, P=CATFAST?{up:0.8,sitEnd:12,down:12.8}:{up:0.8,sitEnd:60,down:60.8};
+  const lerp=(a,b,u)=>a+(b-a)*u, ease=u=>u*u*(3-2*u), [sx,sy]=CAT.seat;
+  if(k<P.up){ const u=ease(k/P.up); return {mode:"jump",x:lerp(470,sx,u),y:lerp(560,sy,u)-Math.sin(Math.PI*u)*40,dir:-1,u:1-u}; }
+  if(k<P.sitEnd) return {mode:"sit",x:sx,y:sy};
+  if(k<P.down){ const u=ease((k-P.sitEnd)/(P.down-P.sitEnd)); return {mode:"jump",x:lerp(sx,470,u),y:lerp(sy,560,u)-Math.sin(Math.PI*u)*40,dir:1,u}; }
+  return null; }
+// real cat photos (Wikimedia Commons, CC BY-SA 4.0): a tabby sitting, and a tabby leaping
+const CATIMG={
+  sit:{src:"https://upload.wikimedia.org/wikipedia/commons/thumb/f/f8/Asian_tabby_cat_transparent.png/500px-Asian_tabby_cat_transparent.png", box:[57,23,406,736], h:105},
+  walk:{src:"https://upload.wikimedia.org/wikipedia/commons/thumb/c/c5/Toyger_cat_transparent.png/500px-Toyger_cat_transparent.png", box:[16,23,449,422], h:80}};
+Object.values(CATIMG).forEach(c=>{ c.img=new Image(); c.img.onload=()=>c.ok=true; c.img.src=c.src; });
+function catShadow(x,y,rx){ const g=cx.createRadialGradient(x,y,0,x,y,rx); g.addColorStop(0,"rgba(0,0,0,.5)"); g.addColorStop(1,"rgba(0,0,0,0)");
+  cx.save(); cx.translate(x,y); cx.scale(1,0.25); cx.translate(-x,-y); cx.fillStyle=g; cx.beginPath(); cx.arc(x,y,rx,0,7); cx.fill(); cx.restore(); }
+function drawCat(t){ const p=catPhase(t); if(!p) return;
+  if(p.mode==="sit"){ const c=CATIMG.sit; if(!c.ok) return; const [bx,by,bw,bh]=c.box, h=c.h, w=h*bw/bh;
+    catShadow(p.x,p.y-2,w*0.6);
+    cx.save(); cx.translate(p.x,p.y); cx.scale(1,1+0.008*Math.sin(t*2.1)); cx.globalAlpha=0.96;   // it breathes
+    cx.drawImage(c.img,bx,by,bw,bh,-w/2,-h,w,h); cx.restore(); return; }
+  const c=CATIMG.walk; if(!c.ok) return; const [bx,by,bw,bh]=c.box, h=c.h, w=h*bw/bh;
+  cx.save(); cx.translate(p.x,p.y); cx.scale(p.dir,1); cx.rotate((p.u-0.5)*0.55); cx.drawImage(c.img,bx,by,bw,bh,-w/2,-h,w,h); cx.restore(); }
 let last=performance.now(), T=0;
 function frame(now){
   const dt=Math.min(0.05,(now-last)/1000); last=now; T+=reduce?dt*0.3:dt;
@@ -1003,6 +1028,7 @@ function frame(now){
   flag(T,w);
   lamps(T);
   coffeeSteam(T,dt);
+  drawCat(T);
   evening(T);
   drawBoard(T);
   if(!reduce) wind(T,dt,w);
