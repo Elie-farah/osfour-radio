@@ -287,7 +287,7 @@ footer .ar{font-family:var(--arabic)}
         onSnapshot(){ return ()=>{}; },
         async set(data){
           if(col!=="guestbook") throw new Error("unavailable");
-          const headers = {"content-type":"application/json"}; if(hostKey && docId!==id) headers["x-host-key"]=hostKey;
+          const hk = ls.get("osfourHost"); const headers = {"content-type":"application/json"}; if(hk && docId!==id) headers["x-host-key"]=hk;
           const r = await fetch("/api/notes",{method:"POST",headers,body:JSON.stringify({id:docId, secret, posts:data.posts||[]})});
           if(!r.ok) throw new Error("save failed"); await refresh();
         },
@@ -295,7 +295,7 @@ footer .ar{font-family:var(--arabic)}
       };
     }
   };
-  const user = { async isOwner(){ return !!hostKey; }, async id(){ return id; } };
+  const user = { async isOwner(){ return !!ls.get("osfourHost"); }, async id(){ return id; } };
   window.claude = { use: async name => name==="db" ? db : name==="user" ? user : null };
 })();
 </script>
@@ -604,12 +604,12 @@ liveCheck(); setInterval(liveCheck,8000);
   $("micBtn").onclick=open; $("hostX").onclick=()=>{ $("hostBox").hidden=true; };
   $("hostBox").addEventListener("click",e=>{ if(e.target===$("hostBox")) $("hostBox").hidden=true; });
   async function enter(){ const k=$("hostPass").value.trim(); if(!k) return; $("hostMsg").textContent="Checking…";
-    if(await check(k)){ KEY=k; try{ localStorage.setItem("osfourHostKey",k); localStorage.setItem("osfourHost",k); }catch(e){} $("hostPass").value=""; $("hostMsg").textContent=""; open(); }
+    if(await check(k)){ KEY=k; try{ localStorage.setItem("osfourHostKey",k); localStorage.setItem("osfourHost",k); }catch(e){} setNoteHost(true); $("hostPass").value=""; $("hostMsg").textContent=""; open(); }
     else $("hostMsg").textContent="Wrong password, or too many tries. Wait a little and try again."; }
   $("hostEnter").onclick=enter; $("hostPass").addEventListener("keydown",e=>{ if(e.key==="Enter") enter(); });
-  $("hostOut").onclick=async()=>{ if(hostLive) await stop(); KEY=""; try{ localStorage.removeItem("osfourHostKey"); localStorage.removeItem("osfourHost"); }catch(e){} open(); };
+  $("hostOut").onclick=async()=>{ if(hostLive) await stop(); KEY=""; try{ localStorage.removeItem("osfourHostKey"); localStorage.removeItem("osfourHost"); }catch(e){} setNoteHost(false); open(); };
   // a link with #key=... signs this device in once
-  try{ const h=new URLSearchParams(location.hash.slice(1)).get("key"); if(h){ history.replaceState(null,"",location.pathname+location.search); check(h).then(ok=>{ if(ok){ KEY=h; try{ localStorage.setItem("osfourHostKey",h); localStorage.setItem("osfourHost",h); }catch(e){} } }); } }catch(e){}
+  try{ const h=new URLSearchParams(location.hash.slice(1)).get("key"); if(h){ history.replaceState(null,"",location.pathname+location.search); check(h).then(ok=>{ if(ok){ KEY=h; try{ localStorage.setItem("osfourHostKey",h); localStorage.setItem("osfourHost",h); }catch(e){} setNoteHost(true); } }); } }catch(e){}
 
   function studio(input){   // clean, warm, radio-style voice, sent in stereo
     if(!hc) hc=new (window.AudioContext||window.webkitAudioContext)();
@@ -752,7 +752,7 @@ function applySchedule(d){
 async function initShared(){
   if(!window.claude?.use) return;
   const [d,u]=await Promise.all([window.claude.use("db"),window.claude.use("user")]);
-  db=d; isOwner = (await u?.isOwner?.()) ?? false;
+  db=d; isOwner = (await u?.isOwner?.()) ?? false; nbHost=isOwner;
   try{ myId = u?.id ? await u.id() : null; }catch(e){ myId=null; }
   startNotebook();
   if(isOwner){ $("desk").hidden=false; fillDesk(); }
@@ -775,17 +775,18 @@ function renderNotes(posts){
     const who=document.createElement("span"); who.className="who";
     const d=n.at? new Date(n.at).toLocaleDateString("en-GB",{day:"numeric",month:"short",year:"numeric",timeZone:"Asia/Beirut"}) : "";
     who.textContent="— "+(n.name||"A visitor")+(d?" · "+d:""); li.appendChild(who);
-    if(isOwner || n.uid===myId){ const b=document.createElement("button"); b.className="rm"; b.textContent="Remove"; b.onclick=()=>removePost(n); who.appendChild(b); }
+    if(nbHost || n.uid===myId){ const b=document.createElement("button"); b.className="rm"; b.textContent="Remove"; b.onclick=()=>removePost(n); who.appendChild(b); }
     ul.appendChild(li); });
 }
-let nbDocs={}, boardPosts=[];
+let nbDocs={}, boardPosts=[], nbAll=[], nbHost=false;
+function setNoteHost(on){ nbHost=on; renderNotes(nbAll); }
 function cleanPosts(v){ return (Array.isArray(v.posts)?v.posts:[]).slice(0,50).map(x=>({title:String(x?.title||"").slice(0,100), text:String(x?.text||"").slice(0,3000), at:+x?.at||0, name:String(x?.name||v.name||"").slice(0,40)})).filter(x=>x.text); }
 function startNotebook(){
   if(nbStarted||!db) return; nbStarted=true;
   db.collection("guestbook").limit(500).onSnapshot(q=>{
     nbDocs={}; const all=[];
     q.docs.forEach(x=>{ const posts=cleanPosts(x.data()||{}); nbDocs[x.id]=posts; posts.forEach(p=>all.push({...p,uid:x.id})); });
-    all.sort((a,b)=>b.at-a.at); boardPosts=all.slice(0,8); renderNotes(all);
+    all.sort((a,b)=>b.at-a.at); boardPosts=all.slice(0,8); nbAll=all; renderNotes(all);
   }, ()=>{});
 }
 async function removePost(n){
