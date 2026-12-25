@@ -903,7 +903,7 @@ const birds=[]; let birdWait=1.5;
 function spawnFlock(){ const n=2+Math.floor(Math.random()*5), dir=Math.random()<0.5?1:-1, y=12+Math.random()*60, sp=26+Math.random()*12;
   for(let i=0;i<n;i++) birds.push({x:(dir>0?280:805)-dir*i*(14+Math.random()*10), y:y+(Math.random()-0.5)*26, v:dir*sp*(0.9+Math.random()*0.2), ph:Math.random()*6, s:0.7+Math.random()*0.7, fl:7+Math.random()*3, glide:0}); }
 function drawBirds(t,dt){
-  birdWait-=dt; if(birdWait<=0){ if(RAIN<0.05) spawnFlock(); birdWait=6+Math.random()*9; }
+  birdWait-=dt; if(birdWait<=0){ if(RAIN<0.05&&darkness(t)<0.5) spawnFlock(); birdWait=6+Math.random()*9; }
   for(let i=birds.length-1;i>=0;i--){ const b=birds[i]; b.x+=b.v*dt; b.y+=Math.sin(t*0.9+b.ph)*dt*3;
     if(b.x<270||b.x>815){ birds.splice(i,1); continue; }
     const edge=Math.min(1,(b.x-280)/20,(805-b.x)/20); if(edge<=0) continue;
@@ -965,8 +965,45 @@ const CYCLE=360;   // seconds for one full turn: bright, getting dark, evening, 
 const TOWN=Array.from({length:70},(_,i)=>({x:380+((i*137.5)%480), y:128+((i*53.3)%70)+(i%7)*1.5, p:i*1.7, r:0.6+(i%3)*0.35}))
   .filter(l=>!(l.x>560&&l.x<700&&l.y>170));                     // windows lighting up across the village and the hills
 const STARS=Array.from({length:40},(_,i)=>({x:(i*97.3)%972, y:6+((i*41.7)%70), p:i*2.3}));
-function darkness(t){ const k=((t+CYCLE*0.6)%CYCLE)/CYCLE;   // pages open in the evening light, then it brightens and turns again const e=x=>x*x*(3-2*x);
-  if(k<0.33) return 0; if(k<0.5) return e((k-0.33)/0.17); if(k<0.83) return 1; return 1-e((k-0.83)/0.17); }
+// night and day follow the real clock in Beirut, with the real sunrise and sunset
+const SUN={rise:6.6, set:16.9};
+const LIGHTFORCE=/[?&]night/.test(location.search)?1:/[?&]day/.test(location.search)?0:null;
+let beirutH=12, beirutAt=0;
+function nowBeirut(){ const n=Date.now(); if(n-beirutAt>5000){ beirutAt=n;
+    const p=new Intl.DateTimeFormat("en-GB",{timeZone:"Asia/Beirut",hour:"numeric",minute:"numeric",hour12:false}).formatToParts(new Date());
+    beirutH=(+p.find(x=>x.type==="hour").value%24)+(+p.find(x=>x.type==="minute").value)/60; } return beirutH; }
+function darkness(t){ if(LIGHTFORCE!==null) return LIGHTFORCE; const h=nowBeirut(), e=x=>x*x*(3-2*x), c=x=>Math.max(0,Math.min(1,x));
+  if(h<SUN.rise-0.7||h>SUN.set+0.7) return 1;
+  if(h<SUN.rise+0.3) return 1-e(c((h-(SUN.rise-0.7))/1));                  // dawn
+  if(h>SUN.set-0.3) return e(c((h-(SUN.set-0.3))/1));                      // dusk
+  return 0; }
+// a clear, bright day between the golden morning and the golden evening
+function daylight(){ if(LIGHTFORCE===1) return 0; if(LIGHTFORCE===0) return 1; const h=nowBeirut(), e=x=>x*x*(3-2*x), c=x=>Math.max(0,Math.min(1,x));
+  return Math.min(e(c((h-(SUN.rise+0.4))/1)), e(c(((SUN.set-0.6)-h)/1))); }
+const dayCanvas=document.createElement("canvas"); dayCanvas.width=PW; dayCanvas.height=112;
+function dayGrade(){ const D=daylight()*(1-MISTV); if(D<0.01) return;
+  cx.save(); cx.globalCompositeOperation="multiply"; cx.fillStyle=`rgb(${Math.round(255-D*22)},${Math.round(255-D*6)},255)`; cx.fillRect(0,0,PW,PH);
+  const dc=dayCanvas.getContext("2d"); dc.globalCompositeOperation="copy"; const sky=dc.createLinearGradient(0,0,0,112);
+  sky.addColorStop(0,"rgba(70,135,215,1)"); sky.addColorStop(0.75,"rgba(120,170,225,.75)"); sky.addColorStop(1,"rgba(120,170,225,0)"); dc.fillStyle=sky; dc.fillRect(0,0,PW,112);
+  dc.globalCompositeOperation="destination-in"; const hz=dc.createLinearGradient(310,0,880,0); hz.addColorStop(0,"rgba(0,0,0,0)"); hz.addColorStop(0.08,"#000"); hz.addColorStop(0.9,"#000"); hz.addColorStop(1,"rgba(0,0,0,0)");
+  dc.fillStyle=hz; dc.fillRect(0,0,PW,112);
+  dc.globalCompositeOperation="destination-out";                                // keep the flag, the lantern and the olive branch their own colours
+  [[756,68,32],[819,44,40],[612,26,46]].forEach(([x,y,r])=>{ const g=dc.createRadialGradient(x,y,r*0.45,x,y,r); g.addColorStop(0,"#000"); g.addColorStop(1,"rgba(0,0,0,0)"); dc.fillStyle=g; dc.fillRect(x-r,y-r,2*r,2*r); });
+  cx.globalCompositeOperation="color"; cx.globalAlpha=0.75*D; cx.drawImage(dayCanvas,0,0);
+  cx.globalCompositeOperation="screen"; cx.globalAlpha=0.25*D; cx.drawImage(dayCanvas,0,0); cx.globalAlpha=1;
+  cx.globalCompositeOperation="screen"; cx.fillStyle=`rgba(30,30,30,${D})`; cx.fillRect(0,0,PW,PH);
+  cx.restore(); }
+// the moon, with its real phase tonight
+function moonPhase(){ const p=((Date.now()-Date.UTC(2000,0,6,18,14))/864e5/29.530589)%1; return p<0?p+1:p; }
+function drawMoon(t,d){ if(d<0.3) return; const p=moonPhase(), k=Math.cos(2*Math.PI*p), lit=(1-k)/2; if(lit<0.06) return;
+  const a=Math.min(1,(d-0.3)/0.4), x=468, y=40, r=6.5, s=p<0.5?1:-1;
+  cx.save(); cx.globalCompositeOperation="lighter";
+  const g=cx.createRadialGradient(x,y,0,x,y,46); g.addColorStop(0,`rgba(210,220,255,${0.22*a*lit})`); g.addColorStop(1,"rgba(210,220,255,0)"); cx.fillStyle=g; cx.fillRect(x-46,y-46,92,92);
+  for(let i=0;i<9;i++){ const yy=130+i*1.8, w=(1.5+i*0.6)*(0.6+0.4*Math.sin(t*2.2+i*1.3));            // moonlight on the sea
+    cx.fillStyle=`rgba(225,232,255,${0.22*a*lit*(1-i/11)})`; cx.fillRect(x-w+Math.sin(t*1.4+i)*1.5,yy,w*2,0.8); }
+  cx.globalCompositeOperation="source-over"; cx.fillStyle=`rgba(244,242,226,${0.95*a})`;
+  cx.beginPath(); cx.arc(x,y,r,-Math.PI/2,Math.PI/2,s<0); cx.ellipse(x,y,r*Math.abs(k),r,0,Math.PI/2,-Math.PI/2,(s>0)===(k>0)); cx.fill();
+  cx.restore(); }
 function evening(t){
   const d=darkness(t)*0.78; if(d<0.01) return;
   // dim and cool the whole scene
@@ -987,30 +1024,46 @@ function evening(t){
     const gl=cx.createRadialGradient(x,y,0,x,y,R); gl.addColorStop(0,`rgba(255,165,70,${0.42*d*f})`); gl.addColorStop(0.4,`rgba(255,140,50,${0.16*d*f})`); gl.addColorStop(1,"rgba(255,140,50,0)");
     cx.fillStyle=gl; cx.fillRect(x-R,y-R,2*R,2*R); });
   cx.restore();
+  drawMoon(t,darkness(t)/1);
 }
-/* ---------- winter rain: comes and goes; while it rains the birds leave and the mist hides the sea and the hills ---------- */
-const RAINFAST=/[?&]rainfast/.test(location.search);
-const RAINC=RAINFAST?50:1200, RAINON=RAINFAST?32:780, RAINFADE=RAINFAST?4:40, RAINOFF=RAINFAST?0:60;
-function rainAmt(t){ const k=(t+RAINOFF)%RAINC; if(k>=RAINON) return 0; const e=x=>x*x*(3-2*x);
-  return e(Math.min(1,k/RAINFADE,(RAINON-k)/RAINFADE)); }
-let RAIN=0;
+/* ---------- winter rain that follows the real weather in Lebanon (Open-Meteo, free, no key); all year round ---------- */
+const RAINFAST=/[?&]rainfast/.test(location.search), RAINFORCE=/[?&]rain(&|$)/.test(location.search);
+const RAINC=50, RAINON=32, RAINFADE=4;
+function rainAmt(t){ const k=t%RAINC; if(k>=RAINON) return 0; const e=x=>x*x*(3-2*x); return e(Math.min(1,k/RAINFADE,(RAINON-k)/RAINFADE)); }
+const WX={rain:0, fog:0};
+function wxLevel(code,mm){
+  if(code>=95) return [1,0]; if(code>=80) return [code===80?0.6:code===81?0.85:1,0];
+  if(code>=71&&code<=77||code===85||code===86) return [0.6,0];        // snow on the mountains: shown as cold rain
+  if(code>=61&&code<=67) return [code===61||code===66?0.6:code===63?0.85:1,0];
+  if(code>=51&&code<=57) return [0.45,0]; if(code===45||code===48) return [0,0.75];
+  return [mm>0.1?0.5:0,0]; }
+async function checkWeather(){
+  try{ const j=await fetch("https://api.open-meteo.com/v1/forecast?latitude=33.89&longitude=35.50&current=precipitation,weather_code&daily=sunrise,sunset&timezone=Asia%2FBeirut&forecast_days=1").then(r=>r.json());
+    if(RAINFAST||RAINFORCE) j.current.weather_code=0;
+    const [r,f]=wxLevel(j.current.weather_code|0, +j.current.precipitation||0); WX.rain=r; WX.fog=f;
+    const hh=v=>{ const m=/T(\d+):(\d+)/.exec(v||""); return m?(+m[1])+(+m[2])/60:null; }, a=hh(j.daily?.sunrise?.[0]), b=hh(j.daily?.sunset?.[0]); if(a&&b){ SUN.rise=a; SUN.set=b; } }catch(e){}
+}
+checkWeather(); setInterval(checkWeather,10*60*1000);
+let RAIN=0, MISTV=0;
+function updateRain(t,dt){ const tr=RAINFORCE?1:RAINFAST?rainAmt(t):WX.rain, tf=RAINFAST||RAINFORCE?0:WX.fog, k=Math.min(1,dt/6);
+  RAIN+=(tr-RAIN)*k; MISTV+=(Math.max(tr,tf)-MISTV)*k; if(RAINFAST){ RAIN=tr; MISTV=tr; } }
 const drops=Array.from({length:340},(_,i)=>{ const near=i%4===0; return {x:Math.random()*PW*1.2-60,y:Math.random()*PH,near,
   v:near?620+Math.random()*160:380+Math.random()*140, l:near?16+Math.random()*12:7+Math.random()*7, a:near?0.32:0.2+Math.random()*0.1}; });
 const mistCanvas=document.createElement("canvas"); mistCanvas.width=PW; mistCanvas.height=250;
-function mist(t){ if(RAIN<0.01) return; const d=darkness(t);
+function mist(t){ if(MISTV<0.01) return; const d=darkness(t);
   // a cold grey cast over everything
   cx.save(); cx.globalCompositeOperation="multiply";
-  cx.fillStyle=`rgba(${Math.round(255-RAIN*28)},${Math.round(255-RAIN*20)},${Math.round(255-RAIN*8)},1)`; cx.fillRect(0,0,PW,PH);
+  cx.fillStyle=`rgba(${Math.round(255-MISTV*28)},${Math.round(255-MISTV*20)},${Math.round(255-MISTV*8)},1)`; cx.fillRect(0,0,PW,PH);
   cx.globalCompositeOperation="source-over";
   // the rain mist rolls over the sea, the hills and the village
   const r=Math.round(150-d*105), g=Math.round(160-d*108), b=Math.round(172-d*100);
-  const m=cx.createLinearGradient(0,0,0,250); m.addColorStop(0,`rgba(${r},${g},${b},${0.9*RAIN})`); m.addColorStop(0.55,`rgba(${r},${g},${b},${0.82*RAIN})`); m.addColorStop(0.8,`rgba(${r},${g},${b},${0.3*RAIN})`); m.addColorStop(1,`rgba(${r},${g},${b},0)`);
+  const m=cx.createLinearGradient(0,0,0,250); m.addColorStop(0,`rgba(${r},${g},${b},${0.9*MISTV})`); m.addColorStop(0.55,`rgba(${r},${g},${b},${0.82*MISTV})`); m.addColorStop(0.8,`rgba(${r},${g},${b},${0.3*MISTV})`); m.addColorStop(1,`rgba(${r},${g},${b},0)`);
   const mc=mistCanvas.getContext("2d"); mc.globalCompositeOperation="copy"; mc.fillStyle=m; mc.fillRect(0,0,PW,250);
   mc.globalCompositeOperation="destination-in"; const hz=mc.createLinearGradient(330,0,870,0); hz.addColorStop(0,"rgba(0,0,0,0)"); hz.addColorStop(0.13,"#000"); hz.addColorStop(0.85,"#000"); hz.addColorStop(1,"rgba(0,0,0,0)");
   mc.fillStyle=hz; mc.fillRect(0,0,PW,250); cx.drawImage(mistCanvas,0,0);
   // soft drifting banks so the mist is never flat
   for(let i=0;i<5;i++){ const x=300+((t*6+i*170)%760)-80, y=95+i*22+Math.sin(t*0.2+i)*6;
-    const c=cx.createRadialGradient(x,y,0,x,y,120); c.addColorStop(0,`rgba(${r+12},${g+12},${b+12},${0.22*RAIN})`); c.addColorStop(1,`rgba(${r},${g},${b},0)`);
+    const c=cx.createRadialGradient(x,y,0,x,y,120); c.addColorStop(0,`rgba(${r+12},${g+12},${b+12},${0.22*MISTV})`); c.addColorStop(1,`rgba(${r},${g},${b},0)`);
     cx.fillStyle=c; cx.fillRect(x-120,y-120,240,240); }
   // a light veil over the near terrace too
     cx.restore(); }
@@ -1038,7 +1091,7 @@ function frame(now){
   const w = 0.7+0.3*Math.sin(T*0.31)+0.18*Math.sin(T*0.83);
   cx.setTransform(1,0,0,1,0,0); cx.clearRect(0,0,cv.width,cv.height);
   cx.setTransform(S,0,0,S,OX,OY);
-  RAIN=rainAmt(T);
+  updateRain(T,dt);
   cx.drawImage(photo,0,0,PW,PH);
   sea(T);
   drawBirds(T,dt);
@@ -1046,6 +1099,7 @@ function frame(now){
   flag(T,w);
   lamps(T);
   coffeeSteam(T,dt);
+  dayGrade();
   evening(T);
   mist(T);
   drawBoard(T);
