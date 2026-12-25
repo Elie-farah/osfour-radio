@@ -896,20 +896,20 @@ function coffeeSteam(t,dt){
     cx.fillStyle=g; cx.beginPath(); cx.arc(x,s.y,5+s.life*3,0,7); cx.fill(); }
 }
 const glints=Array.from({length:26},()=>({x:362+Math.random()*230,y:128+Math.random()*16,p:Math.random()*6,s:0.6+Math.random()}));
-function sea(t){ glints.forEach(g=>{ const a=Math.max(0,Math.sin(t*1.8+g.p))**6*0.8; if(a<0.02) return;
+function sea(t){ glints.forEach(g=>{ const a=Math.max(0,Math.sin(t*1.8+g.p))**6*0.8*(1-RAIN); if(a<0.02) return;
   cx.fillStyle=`rgba(255,236,200,${a})`; cx.fillRect(g.x+Math.sin(t*0.3+g.p)*2,g.y,2.4*g.s,0.8); }); }
 // birds crossing the evening sky
 const birds=[]; let birdWait=1.5;
 function spawnFlock(){ const n=2+Math.floor(Math.random()*5), dir=Math.random()<0.5?1:-1, y=12+Math.random()*60, sp=26+Math.random()*12;
   for(let i=0;i<n;i++) birds.push({x:(dir>0?280:805)-dir*i*(14+Math.random()*10), y:y+(Math.random()-0.5)*26, v:dir*sp*(0.9+Math.random()*0.2), ph:Math.random()*6, s:0.7+Math.random()*0.7, fl:7+Math.random()*3, glide:0}); }
 function drawBirds(t,dt){
-  birdWait-=dt; if(birdWait<=0){ spawnFlock(); birdWait=6+Math.random()*9; }
+  birdWait-=dt; if(birdWait<=0){ if(RAIN<0.05) spawnFlock(); birdWait=6+Math.random()*9; }
   for(let i=birds.length-1;i>=0;i--){ const b=birds[i]; b.x+=b.v*dt; b.y+=Math.sin(t*0.9+b.ph)*dt*3;
     if(b.x<270||b.x>815){ birds.splice(i,1); continue; }
     const edge=Math.min(1,(b.x-280)/20,(805-b.x)/20); if(edge<=0) continue;
     b.glide = Math.sin(t*0.5+b.ph)>0.6 ? 1 : 0;
     const f = b.glide ? 0.25 : Math.sin(t*b.fl+b.ph), s=b.s*5.5, d=Math.sign(b.v);
-    cx.globalAlpha=edge; cx.strokeStyle="rgba(46,34,28,0.92)"; cx.fillStyle="rgba(46,34,28,0.92)"; cx.lineWidth=b.s*1.3; cx.lineCap="round";
+    cx.globalAlpha=edge*(1-RAIN); cx.strokeStyle="rgba(46,34,28,0.92)"; cx.fillStyle="rgba(46,34,28,0.92)"; cx.lineWidth=b.s*1.3; cx.lineCap="round";
     cx.beginPath(); cx.moveTo(b.x-s,b.y-f*s*0.9); cx.quadraticCurveTo(b.x-s*0.45,b.y-s*0.35-f*s*0.2,b.x,b.y); cx.quadraticCurveTo(b.x+s*0.45,b.y-s*0.35-f*s*0.2,b.x+s,b.y-f*s*0.9); cx.stroke();
     cx.beginPath(); cx.ellipse(b.x+d*s*0.15,b.y+s*0.08,s*0.42,s*0.14,0,0,7); cx.fill(); cx.globalAlpha=1; }
 }
@@ -917,7 +917,7 @@ const motes=Array.from({length:26},()=>({x:Math.random()*PW,y:Math.random()*PH,v
 function wind(t,dt,w){ motes.forEach(m=>{ m.x+=m.v*dt*w*(m.leaf?2.2:1); m.y+=Math.sin(t*0.8+m.r)*dt*5+(m.leaf?dt*6:0); m.r+=dt;
   if(m.x>PW+10||m.y>PH){ m.x=-10; m.y=Math.random()*PH*0.8; }
   if(m.leaf){ cx.save(); cx.translate(m.x,m.y); cx.rotate(m.r*1.6); cx.fillStyle="rgba(120,130,60,0.75)"; cx.beginPath(); cx.ellipse(0,0,3*m.s,1.3*m.s,0,0,7); cx.fill(); cx.restore(); }
-  else { cx.fillStyle=`rgba(255,226,170,${0.25+0.2*Math.sin(t*2+m.r)})`; cx.beginPath(); cx.arc(m.x,m.y,0.7*m.s,0,7); cx.fill(); } }); }
+  else { if(RAIN>0.5) return; cx.fillStyle=`rgba(255,226,170,${(0.25+0.2*Math.sin(t*2+m.r))*(1-RAIN*2)})`; cx.beginPath(); cx.arc(m.x,m.y,0.7*m.s,0,7); cx.fill(); } }); }
 
 // the chalkboard shows what visitors write, in chalk
 const BOARD={x:612,y:258,w:160,h:186};
@@ -988,6 +988,47 @@ function evening(t){
     cx.fillStyle=gl; cx.fillRect(x-R,y-R,2*R,2*R); });
   cx.restore();
 }
+/* ---------- winter rain: comes and goes; while it rains the birds leave and the mist hides the sea and the hills ---------- */
+const RAINFAST=/[?&]rainfast/.test(location.search);
+const RAINC=RAINFAST?50:1200, RAINON=RAINFAST?32:780, RAINFADE=RAINFAST?4:40, RAINOFF=RAINFAST?0:60;
+function rainAmt(t){ const k=(t+RAINOFF)%RAINC; if(k>=RAINON) return 0; const e=x=>x*x*(3-2*x);
+  return e(Math.min(1,k/RAINFADE,(RAINON-k)/RAINFADE)); }
+let RAIN=0;
+const drops=Array.from({length:340},(_,i)=>{ const near=i%4===0; return {x:Math.random()*PW*1.2-60,y:Math.random()*PH,near,
+  v:near?620+Math.random()*160:380+Math.random()*140, l:near?16+Math.random()*12:7+Math.random()*7, a:near?0.32:0.2+Math.random()*0.1}; });
+const splashes=[];
+const SPOTS=[{x:250,w:380,y:262,h:62},{x:650,w:322,y:392,h:58},{x:0,w:120,y:400,h:50},{x:150,w:330,y:440,h:12}];
+function mist(t){ if(RAIN<0.01) return; const d=darkness(t);
+  // a cold grey cast over everything
+  cx.save(); cx.globalCompositeOperation="multiply";
+  cx.fillStyle=`rgba(${Math.round(255-RAIN*45)},${Math.round(255-RAIN*32)},${Math.round(255-RAIN*14)},1)`; cx.fillRect(0,0,PW,PH);
+  cx.globalCompositeOperation="source-over";
+  // the rain mist rolls over the sea, the hills and the village
+  const r=Math.round(150-d*105), g=Math.round(160-d*108), b=Math.round(172-d*100);
+  const m=cx.createLinearGradient(0,0,0,250); m.addColorStop(0,`rgba(${r},${g},${b},${0.9*RAIN})`); m.addColorStop(0.55,`rgba(${r},${g},${b},${0.82*RAIN})`); m.addColorStop(0.8,`rgba(${r},${g},${b},${0.3*RAIN})`); m.addColorStop(1,`rgba(${r},${g},${b},0)`);
+  cx.fillStyle=m; for(let x=330;x<870;x+=8){ cx.globalAlpha=Math.min(1,(x-330)/70,(870-x)/80); cx.fillRect(x,0,8.5,250); } cx.globalAlpha=1;
+  // soft drifting banks so the mist is never flat
+  for(let i=0;i<5;i++){ const x=300+((t*6+i*170)%760)-80, y=95+i*22+Math.sin(t*0.2+i)*6;
+    const c=cx.createRadialGradient(x,y,0,x,y,120); c.addColorStop(0,`rgba(${r+12},${g+12},${b+12},${0.22*RAIN})`); c.addColorStop(1,`rgba(${r},${g},${b},0)`);
+    cx.fillStyle=c; cx.fillRect(x-120,y-120,240,240); }
+  // a light veil over the near terrace too
+  cx.fillStyle=`rgba(${r},${g},${b},${0.10*RAIN})`; cx.fillRect(0,0,PW,PH);
+  cx.restore(); }
+function rain(t,dt){ if(RAIN<0.01) return; const d=darkness(t), lit=d>0.5?"200,210,225":"225,232,242", slant=0.16;
+  cx.save(); cx.lineCap="round";
+  const n=Math.round(drops.length*RAIN);
+  for(let i=0;i<drops.length;i++){ const p=drops[i]; p.y+=p.v*dt; p.x+=p.v*dt*slant;
+    if(p.y>PH+20){ p.y=-20-Math.random()*60; p.x=Math.random()*PW*1.2-60; }
+    if(i>=n) continue;
+    cx.strokeStyle=`rgba(${lit},${p.a})`; cx.lineWidth=p.near?1.1:0.6;
+    cx.beginPath(); cx.moveTo(p.x,p.y); cx.lineTo(p.x-p.l*slant,p.y-p.l); cx.stroke(); }
+  // drops splashing on the table, the chairs and the stone floor
+  if(Math.random()<dt*70*RAIN) for(let j=0;j<2;j++){ const s=SPOTS[Math.floor(Math.random()*SPOTS.length)]; splashes.push({x:s.x+Math.random()*s.w,y:s.y+Math.random()*s.h,life:0}); }
+  for(let i=splashes.length-1;i>=0;i--){ const s=splashes[i]; s.life+=dt; if(s.life>0.35){ splashes.splice(i,1); continue; }
+    const u=s.life/0.35; cx.strokeStyle=`rgba(${lit},${0.45*(1-u)})`; cx.lineWidth=0.6;
+    cx.beginPath(); cx.ellipse(s.x,s.y,1+u*4.5,0.4+u*1.3,0,0,7); cx.stroke();
+    if(u<0.5){ cx.fillStyle=`rgba(${lit},${0.5*(1-u*2)})`; cx.fillRect(s.x-1.5-u*5,s.y-u*7,0.9,0.9); cx.fillRect(s.x+1+u*5,s.y-u*6,0.9,0.9); } }
+  cx.restore(); }
 let last=performance.now(), T=0;
 function frame(now){
   const dt=Math.min(0.05,(now-last)/1000); last=now; T+=reduce?dt*0.3:dt;
@@ -996,6 +1037,7 @@ function frame(now){
   const w = 0.7+0.3*Math.sin(T*0.31)+0.18*Math.sin(T*0.83);
   cx.setTransform(1,0,0,1,0,0); cx.clearRect(0,0,cv.width,cv.height);
   cx.setTransform(S,0,0,S,OX,OY);
+  RAIN=rainAmt(T);
   cx.drawImage(photo,0,0,PW,PH);
   sea(T);
   drawBirds(T,dt);
@@ -1004,8 +1046,10 @@ function frame(now){
   lamps(T);
   coffeeSteam(T,dt);
   evening(T);
+  mist(T);
   drawBoard(T);
   if(!reduce) wind(T,dt,w);
+  rain(T,dt);
 }
 function toScene(e){ const r=cv.getBoundingClientRect(); return [((e.clientX-r.left)*DPR-OX)/S, ((e.clientY-r.top)*DPR-OY)/S]; }
 const onRadio=([x,y])=>x>138&&x<342&&y>108&&y<232;
