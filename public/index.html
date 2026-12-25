@@ -206,6 +206,14 @@ footer .ar{font-family:var(--arabic)}
 .liveBadge i{width:10px;height:10px;border-radius:50%;background:#ff4d3d;box-shadow:0 0 10px #ff4d3d;animation:blink 1.2s infinite}
 .liveBadge small{font-weight:500;letter-spacing:.02em;opacity:.85;font-size:.85rem;text-transform:none}
 .liveBadge[hidden]{display:none}
+.sleepBtn{display:inline-flex;align-items:center;gap:6px;background:transparent;border:1px solid var(--line);color:var(--cream);border-radius:999px;padding:6px 12px;font:600 .85rem "Alegreya Sans",sans-serif;cursor:pointer}
+.sleepBtn svg{width:16px;height:16px}
+@media (max-width:560px){.sleepBtn{padding:6px 10px;font-size:.8rem}}
+.sleep{position:fixed;inset:0;z-index:80;background:#000;color:#5b4a38;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;text-align:center;font-family:"Alegreya Sans",sans-serif;cursor:pointer;user-select:none;-webkit-user-select:none;touch-action:manipulation}
+.sleep[hidden]{display:none}
+.sleep .t{font:500 clamp(3rem,16vw,6rem)/1 "Alegreya Sans",sans-serif;color:#6b5743;letter-spacing:.04em}
+.sleep .n{font-size:1rem;color:#5b4a38;letter-spacing:.08em;text-transform:uppercase}
+.sleep .h{font-size:.85rem;color:#3f3328;margin-top:18px;transition:opacity .6s}
 .hostBox{position:fixed;inset:0;z-index:60;display:grid;place-items:center;background:rgba(10,6,3,.55);line-height:1.4;padding:16px}
 .hostBox[hidden]{display:none}
 .hostCard{width:min(380px,100%);background:#22170f;border:1px solid var(--line);border-radius:18px;padding:22px 20px;text-align:center;color:var(--cream);position:relative}
@@ -296,7 +304,7 @@ footer .ar{font-family:var(--arabic)}
 <header class="top">
   <div class="wrap">
     <div class="brand"><b>OSFOUR</b><span lang="ar">راديو عصفور</span><small>Radio Station · Lebanon</small></div>
-    <div class="status"><button class="micBtn" id="micBtn" title="Osfour live microphone" aria-label="Osfour live microphone"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7"/></svg></button><span id="clock">Beirut --:--</span><span class="pill" id="onair"><i></i><span id="onairTxt">Off air</span></span></div>
+    <div class="status"><button class="sleepBtn" id="sleepBtn" title="Sleep mode" aria-label="Sleep mode"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg><span>Sleep mode</span></button><button class="micBtn" id="micBtn" title="Osfour live microphone" aria-label="Osfour live microphone"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7"/></svg></button><span id="clock">Beirut --:--</span><span class="pill" id="onair"><i></i><span id="onairTxt">Off air</span></span></div>
   </div>
 </header>
 
@@ -308,6 +316,7 @@ footer .ar{font-family:var(--arabic)}
 </section>
 
 
+<div class="sleep" id="sleep" hidden role="dialog" aria-label="Sleep mode"><div class="t" id="sleepClock">--:--</div><div class="n" id="sleepNow">Osfour · sleep mode</div><div class="h" id="sleepHint">The radio keeps playing. Tap twice to wake.</div></div>
 <div class="hostBox" id="hostBox" hidden role="dialog" aria-modal="true" aria-labelledby="hostTitle">
   <div class="hostCard">
     <button class="x" id="hostX" aria-label="Close">×</button>
@@ -653,6 +662,21 @@ liveCheck(); setInterval(liveCheck,8000);
   $("hostMute").onclick=()=>{ if(!mic) return; const on=$("hostMute").getAttribute("aria-pressed")!=="true"; mic.getAudioTracks().forEach(t=>t.enabled=!on);
     $("hostMute").setAttribute("aria-pressed",String(on)); $("hostMute").textContent=on?"Unmute my mic":"Mute my mic"; $("hostStatus").textContent=on?"● Live, your mic is muted":"● You're live"; };
   window.addEventListener("pagehide",()=>{ if(hostLive) fetch("/api/live",{method:"POST",keepalive:true,headers:{...H,"x-host-key":KEY},body:JSON.stringify({live:false})}); });
+})();
+/* ---------- Sleep mode: a dark screen that keeps the phone awake, so the radio plays all night ---------- */
+(()=>{ let lock=null, tick=0, hintT=0;
+  const NAMES={fairuz:"Fairuz",kulthum:"Umm Kulthum",wadih:"Wadih El Safi",fadel:"Fadel Shaker",wael:"Wael Kfoury",melhem:"Melhem Barakat",toni:"Toni Hanna",issam:"Issam Rajji",oldies:"Lebanese oldies"};
+  async function keepAwake(){ try{ if("wakeLock" in navigator){ lock=await navigator.wakeLock.request("screen"); lock.addEventListener("release",()=>{ lock=null; }); return true; } }catch(e){} return false; }
+  function show(){ const d=new Date(); const p=new Intl.DateTimeFormat("en-GB",{timeZone:"Asia/Beirut",hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).format(d); $("sleepClock").textContent=p;
+    let n=null; try{ n=radioNow(); }catch(e){} $("sleepNow").textContent= liveOn ? "Live · Osfour" : (n&&n.silent ? (n.quiet||"Quiet now") : (n&&NAMES[n.who] ? "♪ "+NAMES[n.who] : "Osfour · sleep mode")); }
+  function hint(t){ $("sleepHint").textContent=t; $("sleepHint").style.opacity=1; clearTimeout(hintT); hintT=setTimeout(()=>$("sleepHint").style.opacity=0.35,4000); }
+  async function enter(){ if(!playing) setPower(true); $("sleep").hidden=false; show(); tick=setInterval(show,20000);
+    const ok=await keepAwake(); hint(ok?"The radio keeps playing. Tap twice to wake.":"Keep this page open. If your phone locks by itself, set Auto-Lock to Never while you sleep. Tap twice to wake.");
+    try{ document.documentElement.requestFullscreen&&await document.documentElement.requestFullscreen({navigationUI:"hide"}); }catch(e){} }
+  function leave(){ $("sleep").hidden=true; clearInterval(tick); try{ lock&&lock.release(); }catch(e){} lock=null; try{ document.fullscreenElement&&document.exitFullscreen(); }catch(e){} }
+  $("sleepBtn").onclick=enter;
+  let last=0; $("sleep").addEventListener("click",()=>{ const t=Date.now(); if(t-last<450){ leave(); last=0; return; } last=t; hint("Tap twice to wake."); });
+  document.addEventListener("visibilitychange",()=>{ if(!$("sleep").hidden&&document.visibilityState==="visible"&&!lock) keepAwake(); });   // the phone drops the lock when the page hides; take it back
 })();
 // the live badge turns the radio on
 $("liveBadge").onclick=()=>{ if(!playing && !hostLive) setPower(true); };
